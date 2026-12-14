@@ -370,8 +370,40 @@ const infoModalDetails = document.getElementById('infoModalDetails');
 const infoModalClose = document.getElementById('infoModalClose');
 const infoModalOk = document.getElementById('infoModalOk');
 
+// ========== Splash Medal ==========
+const splashLogo = document.getElementById('splash-logo');
+const DEFAULT_SPLASH_LOGO = splashLogo ? splashLogo.getAttribute('src') : null;
+let splashFinished = false;
+
+// Shows the player's highest Steam medal in place of the logo (or restores the default logo when medal is null)
+function applySplashMedal(medal) {
+    if (!splashLogo) return;
+    if (medal && medal.dataUri) {
+        splashLogo.src = medal.dataUri;
+        splashLogo.alt = medal.name || 'Medal';
+    } else if (DEFAULT_SPLASH_LOGO) {
+        splashLogo.src = DEFAULT_SPLASH_LOGO;
+        splashLogo.alt = 'HEATLabs Logo';
+    }
+}
+
+async function initSplashMedal() {
+    try {
+        const medal = await ipcRenderer.invoke('get-splash-medal');
+        if (medal && !splashFinished) applySplashMedal(medal);
+    } catch (error) {
+        console.warn('Could not load splash medal:', error);
+    }
+}
+
+// The live lookup finished after the splash picked a logo and the result was different
+ipcRenderer.on('splash-medal-updated', (event, medal) => {
+    if (!splashFinished) applySplashMedal(medal);
+});
+
 // ========== Initialization ==========
 document.addEventListener('DOMContentLoaded', () => {
+    initSplashMedal();
     initializeApp();
     loadOptions();
     loadProfiles();
@@ -1910,6 +1942,7 @@ setTimeout(() => {
         setTimeout(() => {
             splash.style.display = 'none';
             main.style.opacity = '1';
+            splashFinished = true;
         }, 500);
     }
 }, 3500);
