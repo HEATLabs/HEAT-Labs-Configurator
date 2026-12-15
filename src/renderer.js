@@ -1120,9 +1120,9 @@ function renderCommandLineSettings() {
     createCheckbox(vsyncGroup, 'Adaptive Sync Interval (VSync at 60 FPS)', 'adaptiveSyncInterval', currentCommandLineArgs);
 
     const syncOptions = [{
-            value: 0,
-            label: 'Off'
-        },
+        value: 0,
+        label: 'Off'
+    },
         {
             value: 1,
             label: 'Sync every vblank (60 FPS at 60Hz)'
@@ -1139,9 +1139,9 @@ function renderCommandLineSettings() {
     tab.appendChild(windowGroup);
 
     const windowModeOptions = [{
-            value: 'normal',
-            label: 'Normal (Windowed)'
-        },
+        value: 'normal',
+        label: 'Normal (Windowed)'
+    },
         {
             value: 'maximized',
             label: 'Maximized'
@@ -1380,7 +1380,9 @@ async function loadAndParseFile(filePath) {
         switchTab('aiming');
         renderAllSettings();
 
-        showToast('Configuration file loaded successfully!');
+        showToast(fileResult.removedLaunchEnvironment
+            ? 'Configuration loaded. Removed LaunchEnvironmentSettings from the project file.'
+            : 'Configuration file loaded successfully!');
     } catch (error) {
         console.error('Parse error:', error);
         showToast('Error parsing file: ' + error.message, 'error');

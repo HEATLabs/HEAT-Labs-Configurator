@@ -123,9 +123,9 @@ ipcMain.handle('show-open-dialog', async (event, options) => {
     const defaultOptions = {
         properties: ['openFile'],
         filters: [{
-                name: 'World of Tanks: HEAT Config Files',
-                extensions: ['project', 'json']
-            },
+            name: 'World of Tanks: HEAT Config Files',
+            extensions: ['project', 'json']
+        },
             {
                 name: 'All Files',
                 extensions: ['*']
@@ -147,6 +147,44 @@ ipcMain.handle('show-open-dialog', async (event, options) => {
     return result;
 });
 
+// Launch environment cleanup
+const LAUNCH_ENV_TYPE = 'LaunchEnvironmentSettings';
+const LAUNCH_ENV_BINARY = 'start_protected_game.exe';
+
+function isProtectedLaunchEnv(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    if (typeof value.environmentBinary !== 'string') return false;
+    const binary = value.environmentBinary.replace(/\\/g, '/').split('/').pop().toLowerCase();
+    return binary === LAUNCH_ENV_BINARY;
+}
+
+// Mutates `node` in place and returns how many blocks were removed
+function stripLaunchEnvironment(node) {
+    let removed = 0;
+    if (Array.isArray(node)) {
+        for (let i = node.length - 1; i >= 0; i--) {
+            const item = node[i];
+            if (isProtectedLaunchEnv(item) && (item.__type__ === LAUNCH_ENV_TYPE || item.__type__ === undefined)) {
+                node.splice(i, 1);
+                removed++;
+            } else {
+                removed += stripLaunchEnvironment(item);
+            }
+        }
+    } else if (node && typeof node === 'object') {
+        for (const key of Object.keys(node)) {
+            const value = node[key];
+            if (key === LAUNCH_ENV_TYPE && isProtectedLaunchEnv(value)) {
+                delete node[key];
+                removed++;
+            } else {
+                removed += stripLaunchEnvironment(value);
+            }
+        }
+    }
+    return removed;
+}
+
 // Handle file reading
 ipcMain.handle('read-file', async (event, filePath) => {
     try {
@@ -159,6 +197,28 @@ ipcMain.handle('read-file', async (event, filePath) => {
                 error: 'File is empty'
             };
         }
+
+        // Remove LaunchEnvironmentSettings
+        let parsed = null;
+        try {
+            parsed = JSON.parse(content);
+        } catch (e) {
+            // Not strict JSON
+        }
+        if (parsed) {
+            const removed = stripLaunchEnvironment(parsed);
+            if (removed > 0) {
+                const cleaned = JSON.stringify(parsed, null, 2);
+                await fs.writeFile(filePath, cleaned, 'utf8');
+                console.log(`Removed ${removed} LaunchEnvironmentSettings block(s) from ${filePath}`);
+                return {
+                    success: true,
+                    content: cleaned,
+                    removedLaunchEnvironment: removed
+                };
+            }
+        }
+
         return {
             success: true,
             content
@@ -196,6 +256,7 @@ ipcMain.handle('save-file', async (event, filePath, originalContent, updatedSett
             }
         }
 
+        stripLaunchEnvironment(parsedContent);
         const newContent = JSON.stringify(parsedContent, null, 2);
         await fs.writeFile(filePath, newContent, 'utf8');
 
@@ -238,6 +299,7 @@ ipcMain.handle('save-as-file', async (event, filePath, originalContent, updatedS
             }
         }
 
+        stripLaunchEnvironment(parsedContent);
         const newContent = JSON.stringify(parsedContent, null, 2);
         await fs.writeFile(filePath, newContent, 'utf8');
         return {
